@@ -2,6 +2,7 @@ import streamlit as st
 
 from backend.core.deadline_risk import calculate_deadline_risk
 from backend.simulator.workload_queue import create_sample_workload_queue
+from dashboard.components.impact_calculator import calculate_impact
 
 
 st.set_page_config(
@@ -13,14 +14,15 @@ st.set_page_config(
 st.title("Impact Analysis")
 
 st.write(
-    "Analyze workload deadline safety and prepare before-vs-after "
-    "impact comparisons for EcoTensor AI."
+    "Analyze workload deadline safety and compare estimated "
+    "before-vs-after operational impact."
 )
 
-# Load Pronoy's real sample workload data.
-workloads = create_sample_workload_queue()
+# ---------------------------------------------------------
+# Workload risk analysis
+# ---------------------------------------------------------
 
-# Prepare workload information for the dashboard table.
+workloads = create_sample_workload_queue()
 workload_rows = []
 
 for workload in workloads:
@@ -39,7 +41,6 @@ for workload in workloads:
         }
     )
 
-# Count risk levels.
 high_risk_count = sum(
     row["Deadline Risk"] in ["High", "Critical"]
     for row in workload_rows
@@ -50,7 +51,6 @@ delay_tolerant_count = sum(
     for row in workload_rows
 )
 
-# Summary metrics.
 column_1, column_2, column_3 = st.columns(3)
 
 column_1.metric(
@@ -76,8 +76,124 @@ st.dataframe(
     hide_index=True,
 )
 
+# ---------------------------------------------------------
+# Before-vs-after impact simulation
+# ---------------------------------------------------------
+
+st.divider()
+st.subheader("Before vs After Impact Simulation")
+
+st.caption(
+    "These values are editable simulation assumptions, "
+    "not measurements from a real GPU cluster."
+)
+
+input_column_1, input_column_2, input_column_3 = st.columns(3)
+
+with input_column_1:
+    baseline_power_w = st.number_input(
+        "Baseline Power (W)",
+        min_value=0.0,
+        value=230.0,
+        step=10.0,
+    )
+
+    baseline_temperature_c = st.number_input(
+        "Baseline Temperature (°C)",
+        min_value=0.0,
+        value=72.0,
+        step=1.0,
+    )
+
+with input_column_2:
+    optimized_power_w = st.number_input(
+        "Optimized Power (W)",
+        min_value=0.0,
+        value=180.0,
+        step=10.0,
+    )
+
+    optimized_temperature_c = st.number_input(
+        "Optimized Temperature (°C)",
+        min_value=0.0,
+        value=64.0,
+        step=1.0,
+    )
+
+with input_column_3:
+    duration_minutes = st.number_input(
+        "Simulation Duration (minutes)",
+        min_value=1,
+        value=60,
+        step=10,
+    )
+
+    electricity_rate = st.number_input(
+        "Electricity Rate (BDT/kWh)",
+        min_value=0.0,
+        value=12.0,
+        step=1.0,
+    )
+
+    carbon_factor = st.number_input(
+        "Carbon Factor (kg CO₂/kWh)",
+        min_value=0.0,
+        value=0.50,
+        step=0.05,
+    )
+
+impact = calculate_impact(
+    baseline_power_w=baseline_power_w,
+    optimized_power_w=optimized_power_w,
+    duration_minutes=duration_minutes,
+    electricity_rate_per_kwh=electricity_rate,
+    carbon_factor_kg_per_kwh=carbon_factor,
+    baseline_temperature_c=baseline_temperature_c,
+    optimized_temperature_c=optimized_temperature_c,
+)
+
+result_column_1, result_column_2, result_column_3 = st.columns(3)
+
+result_column_1.metric(
+    "Energy Saved",
+    f"{impact['energy_saved_kwh']} kWh",
+)
+
+result_column_2.metric(
+    "Estimated Cost Saved",
+    f"{impact['cost_saved']} BDT",
+)
+
+result_column_3.metric(
+    "Estimated Carbon Reduced",
+    f"{impact['carbon_reduced_kg']} kg CO₂",
+)
+
+result_column_4, result_column_5, result_column_6 = st.columns(3)
+
+result_column_4.metric(
+    "Baseline Energy",
+    f"{impact['baseline_energy_kwh']} kWh",
+)
+
+result_column_5.metric(
+    "Optimized Energy",
+    f"{impact['optimized_energy_kwh']} kWh",
+)
+
+result_column_6.metric(
+    "Temperature Reduction",
+    f"{impact['temperature_reduction_c']} °C",
+)
+
+if optimized_power_w > baseline_power_w:
+    st.warning(
+        "Optimized power is higher than baseline power, "
+        "so estimated energy savings are zero."
+    )
+
 st.info(
-    "Energy savings, electricity-cost reduction, carbon reduction, "
-    "and thermal improvement will be added after the backend exposes "
-    "safe impact-calculation and telemetry functions."
+    "This section currently uses operator-provided simulation assumptions. "
+    "It will later receive values automatically from EcoTensor AI telemetry "
+    "and decision results."
 )
