@@ -238,7 +238,42 @@ if optimized_power_w > baseline_power_w:
         "Optimized power is higher than baseline power, "
         "so estimated energy savings are zero."
     )
+# ---------------------------------------------------------
+# Export impact report
+# ---------------------------------------------------------
 
+st.divider()
+st.subheader("Export Impact Report")
+
+impact_report = pd.DataFrame(
+    [
+        {
+            "Total Workloads": len(workload_rows),
+            "High-Risk Workloads": high_risk_count,
+            "Delay-Tolerant Workloads": delay_tolerant_count,
+            "Baseline Power (W)": baseline_power_w,
+            "Optimized Power (W)": optimized_power_w,
+            "Duration (minutes)": duration_minutes,
+            "Baseline Energy (kWh)": impact["baseline_energy_kwh"],
+            "Optimized Energy (kWh)": impact["optimized_energy_kwh"],
+            "Energy Saved (kWh)": impact["energy_saved_kwh"],
+            "Cost Saved (BDT)": impact["cost_saved"],
+            "Carbon Reduced (kg CO₂)": impact["carbon_reduced_kg"],
+            "Temperature Reduction (°C)": impact[
+                "temperature_reduction_c"
+            ],
+        }
+    ]
+)
+
+report_csv = impact_report.to_csv(index=False)
+
+st.download_button(
+    label="Download Impact Report as CSV",
+    data=report_csv,
+    file_name="ecotensor_impact_report.csv",
+    mime="text/csv",
+)
 st.info(
     "This section currently uses operator-provided simulation assumptions. "
     "It will later receive values automatically from EcoTensor AI telemetry "
