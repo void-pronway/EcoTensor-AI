@@ -1,8 +1,15 @@
+# Virtual environments
 .venv/
+venv/
+
+# Python cache files
 __pycache__/
-*.pyc
+*.py[cod]
+
+# Test and tool caches
 .pytest_cache/
 .ruff_cache/
+
+# Environment variables and secrets
 .env
 .streamlit/secrets.toml
-git status
