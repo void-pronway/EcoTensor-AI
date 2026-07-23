@@ -1,13 +1,15 @@
-# Python cache files
-__pycache__/
-*.py[cod]
-
 # Virtual environments
 .venv/
 venv/
 
-# Environment variables
-.env
+# Python cache files
+__pycache__/
+*.py[cod]
 
-# Test cache
+# Test and tool caches
 .pytest_cache/
+.ruff_cache/
+
+# Environment variables and secrets
+.env
+.streamlit/secrets.toml
