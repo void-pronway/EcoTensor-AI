@@ -4,40 +4,45 @@ import time
 
 from backend.models.gpu_telemetry import GPUTelemetry
 
-gpu_data = [
-    GPUTelemetry(
-        gpu_id="GPU-1",
-        temperature=72,
-        utilization=85,
-        power_usage=230,
-        idle_time=0,
-        workload="LLM Inference",
-    ),
-    GPUTelemetry(
-        gpu_id="GPU-2",
-        temperature=48,
-        utilization=20,
-        power_usage=95,
-        idle_time=5,
-        workload="Batch Processing",
-    ),
-    GPUTelemetry(
-        gpu_id="GPU-3",
-        temperature=39,
-        utilization=0,
-        power_usage=40,
-        idle_time=20,
-        workload=None,
-    ),
-    GPUTelemetry(
-        gpu_id="GPU-4",
-        temperature=65,
-        utilization=70,
-        power_usage=190,
-        idle_time=1,
-        workload="Model Training",
-    ),
-]
+def create_sample_gpus() -> list[GPUTelemetry]:
+    """
+    Create a fresh list of simulated GPUs.
+    """
+
+    return [
+        GPUTelemetry(
+            gpu_id="GPU-1",
+            temperature=72,
+            utilization=85,
+            power_usage=230,
+            idle_time=0,
+            workload="LLM Inference",
+        ),
+        GPUTelemetry(
+            gpu_id="GPU-2",
+            temperature=48,
+            utilization=20,
+            power_usage=95,
+            idle_time=5,
+            workload="Batch Processing",
+        ),
+        GPUTelemetry(
+            gpu_id="GPU-3",
+            temperature=39,
+            utilization=0,
+            power_usage=40,
+            idle_time=20,
+            workload=None,
+        ),
+        GPUTelemetry(
+            gpu_id="GPU-4",
+            temperature=65,
+            utilization=70,
+            power_usage=190,
+            idle_time=1,
+            workload="Model Training",
+        ),
+    ]
 
 def update_gpu_telemetry(gpu: GPUTelemetry) -> None:
     """
@@ -78,7 +83,9 @@ def update_gpu_telemetry(gpu: GPUTelemetry) -> None:
         gpu.idle_time = 0
 
 
-def display_gpu_telemetry():
+def display_gpu_telemetry(
+    gpu_data: list[GPUTelemetry],
+) -> None:
     """
     Update and display the current condition of every simulated GPU.
     """
@@ -99,11 +106,21 @@ def display_gpu_telemetry():
            f"Workload: {gpu.workload}"
         )
 
-try:
-    while True:
-        display_gpu_telemetry()
-        time.sleep(2)
+def run_simulator() -> None:
+    """
+    Continuously update and display simulated GPU telemetry.
+    """
 
-except KeyboardInterrupt:
-    print("\nEcoTensor AI simulator stopped.")
+    gpu_data = create_sample_gpus()
 
+    try:
+        while True:
+            display_gpu_telemetry(gpu_data)
+            time.sleep(2)
+
+    except KeyboardInterrupt:
+        print("\nEcoTensor AI simulator stopped.")
+
+
+if __name__ == "__main__":
+    run_simulator()
