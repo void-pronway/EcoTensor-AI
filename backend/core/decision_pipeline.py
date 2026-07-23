@@ -3,6 +3,7 @@ from typing import cast
 from backend.core.decision_engine import make_decision
 from backend.core.gpu_placement import select_best_gpu
 from backend.core.operating_modes import OperatingMode
+from backend.models.decision_output import DecisionOutput
 from backend.models.gpu_telemetry import GPUTelemetry
 from backend.models.workload import Workload
 from backend.simulator.simulator import create_sample_gpus
@@ -61,7 +62,7 @@ def process_workload(
     mode: OperatingMode,
 ) -> dict[str, object]:
     """
-    Select a GPU and generate a decision for one workload.
+    Select a GPU and generate a raw decision for one workload.
     """
 
     placement_result = select_best_gpu(
@@ -89,17 +90,118 @@ def process_workload(
     }
 
 
+def build_decision_output(
+    result: dict[str, object],
+    assignment_applied: bool,
+) -> DecisionOutput:
+    """
+    Convert an internal pipeline result into a structured output.
+    """
+
+    workload = cast(
+        Workload,
+        result["workload"],
+    )
+
+    selected_gpu = cast(
+        GPUTelemetry,
+        result["selected_gpu"],
+    )
+
+    placement = cast(
+        dict[str, object],
+        result["placement"],
+    )
+
+    decision = cast(
+        dict[str, object],
+        result["decision"],
+    )
+
+    risks = cast(
+        dict[str, str],
+        decision["risks"],
+    )
+
+    return DecisionOutput(
+        workload_id=workload.workload_id,
+        workload_name=workload.name,
+        selected_gpu_id=selected_gpu.gpu_id,
+        operating_mode=str(result["mode"]),
+        ecoscore=int(decision["ecoscore"]),
+        rating=str(decision["rating"]),
+        recommended_action=str(decision["action"]),
+        explanation=str(decision["explanation"]),
+        deadline_risk=risks["deadline_risk"],
+        thermal_risk=risks["thermal_risk"],
+        workload_risk=risks["workload_risk"],
+        energy_waste_risk=risks["energy_waste_risk"],
+        overall_risk=risks["overall_risk"],
+        placement_safe=bool(
+            placement["placement_safe"]
+        ),
+        optimization_allowed=bool(
+            decision["optimization_allowed"]
+        ),
+        assignment_applied=assignment_applied,
+        post_temperature=selected_gpu.temperature,
+        post_utilization=selected_gpu.utilization,
+        post_power_usage=selected_gpu.power_usage,
+    )
+
+
+def process_and_structure_workload(
+    gpus: list[GPUTelemetry],
+    workload: Workload,
+    mode: OperatingMode,
+) -> DecisionOutput:
+    """
+    Process one workload and return dashboard-ready output.
+    """
+
+    result = process_workload(
+        gpus,
+        workload,
+        mode,
+    )
+
+    selected_gpu = cast(
+        GPUTelemetry,
+        result["selected_gpu"],
+    )
+
+    decision = cast(
+        dict[str, object],
+        result["decision"],
+    )
+
+    assignment_applied = (
+        decision["action"] == "Run now"
+    )
+
+    if assignment_applied:
+        apply_workload_assignment(
+            selected_gpu,
+            workload,
+        )
+
+    return build_decision_output(
+        result,
+        assignment_applied,
+    )
+
+
 def run_decision_pipeline(
     mode: OperatingMode = OperatingMode.BALANCED,
-) -> dict[str, object]:
+) -> DecisionOutput:
     """
-    Run the decision pipeline for the first queued workload.
+    Process the first workload in the queue.
     """
 
     gpus = create_sample_gpus()
     workload_queue = create_sample_workload_queue()
 
-    return process_workload(
+    return process_and_structure_workload(
         gpus,
         workload_queue[0],
         mode,
@@ -108,116 +210,64 @@ def run_decision_pipeline(
 
 def run_queue_pipeline(
     mode: OperatingMode = OperatingMode.BALANCED,
-) -> list[dict[str, object]]:
+) -> list[DecisionOutput]:
     """
-    Process every workload currently waiting in the queue.
+    Process every queued workload and return structured outputs.
     """
 
     gpus = create_sample_gpus()
     workload_queue = create_sample_workload_queue()
 
-    results = []
+    outputs = []
 
     for workload in workload_queue:
-        result = process_workload(
+        output = process_and_structure_workload(
             gpus,
             workload,
             mode,
         )
 
-        selected_gpu = cast(
-            GPUTelemetry,
-            result["selected_gpu"],
-        )
+        outputs.append(output)
 
-        decision = cast(
-            dict[str, object],
-            result["decision"],
-        )
-
-        assignment_applied = decision["action"] == "Run now"
-
-        if assignment_applied:
-            apply_workload_assignment(
-                selected_gpu,
-                workload,
-            )
-
-        result["assignment_applied"] = assignment_applied
-
-        result["post_assignment_state"] = {
-            "gpu_id": selected_gpu.gpu_id,
-            "temperature": selected_gpu.temperature,
-            "utilization": selected_gpu.utilization,
-            "power_usage": selected_gpu.power_usage,
-            "workload": selected_gpu.workload,
-        }
-
-        results.append(result)
-
-    return results
+    return outputs
 
 
 if __name__ == "__main__":
-    pipeline_results = run_queue_pipeline(
+    pipeline_outputs = run_queue_pipeline(
         OperatingMode.BALANCED,
     )
 
     print("==============================================")
-    print("     EcoTensor AI Queue Decision Pipeline")
+    print("     EcoTensor AI Structured Decisions")
     print("==============================================")
 
-    for result_number, result in enumerate(
-        pipeline_results,
+    for output_number, output in enumerate(
+        pipeline_outputs,
         start=1,
     ):
-        workload = cast(
-            Workload,
-            result["workload"],
-        )
-
-        selected_gpu = cast(
-            GPUTelemetry,
-            result["selected_gpu"],
-        )
-
-        decision = cast(
-            dict[str, object],
-            result["decision"],
-        )
-
-        placement = cast(
-            dict[str, object],
-            result["placement"],
-        )
-
-        print(f"\nDecision {result_number}")
+        print(f"\nDecision {output_number}")
         print("----------------------------------------------")
-        print(f"Workload ID: {workload.workload_id}")
-        print(f"Workload: {workload.name}")
-        print(f"Priority: {workload.priority}")
-        print(f"Selected GPU: {selected_gpu.gpu_id}")
-        print(f"EcoScore: {decision['ecoscore']}/100")
-        print(f"Placement safe: {placement['placement_safe']}")
-        print(f"Action: {decision['action']}")
-        post_state = cast(
-            dict[str, object],
-            result["post_assignment_state"],
-        )
+        print(f"Workload ID: {output.workload_id}")
+        print(f"Workload: {output.workload_name}")
+        print(f"Selected GPU: {output.selected_gpu_id}")
+        print(f"Mode: {output.operating_mode}")
+        print(f"EcoScore: {output.ecoscore}/100")
+        print(f"Overall risk: {output.overall_risk}")
+        print(f"Action: {output.recommended_action}")
         print(
             f"Assignment applied: "
-            f"{result['assignment_applied']}"
+            f"{output.assignment_applied}"
         )
         print(
-            f"GPU state after decision: "
-            f"{post_state['utilization']}% utilization, "
-            f"{post_state['temperature']}°C, "
-            f"{post_state['power_usage']}W, "
+            f"Post-assignment state: "
+            f"{output.post_utilization}% utilization, "
+            f"{output.post_temperature}°C, "
+            f"{output.post_power_usage}W"
         )
-        print(f"Explanation: {decision['explanation']}")
+        print(f"Explanation: {output.explanation}")
 
     print("\n==============================================")
     print(
-        f"Total workloads processed: "
-        f"{len(pipeline_results)}"
+        f"Total structured outputs: "
+        f"{len(pipeline_outputs)}"
     )
