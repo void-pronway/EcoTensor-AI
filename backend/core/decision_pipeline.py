@@ -1,5 +1,7 @@
 from typing import cast
 
+from backend.core.decision_log import log_decision
+
 from backend.core.decision_engine import make_decision
 from backend.core.gpu_placement import select_best_gpu
 from backend.core.operating_modes import OperatingMode
@@ -185,10 +187,12 @@ def process_and_structure_workload(
             workload,
         )
 
-    return build_decision_output(
+    output = build_decision_output(
         result,
         assignment_applied,
     )
+    log_decision(output)
+    return output
 
 
 def run_decision_pipeline(
