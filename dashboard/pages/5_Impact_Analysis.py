@@ -1,4 +1,5 @@
 import streamlit as st
+import pandas as pd
 
 from backend.core.deadline_risk import calculate_deadline_risk
 from backend.simulator.workload_queue import create_sample_workload_queue
@@ -185,6 +186,52 @@ result_column_6.metric(
     "Temperature Reduction",
     f"{impact['temperature_reduction_c']} °C",
 )
+# ---------------------------------------------------------
+# Before-vs-after visual comparison
+# ---------------------------------------------------------
+
+st.divider()
+st.subheader("Visual Before vs After Comparison")
+
+chart_column_1, chart_column_2 = st.columns(2)
+
+energy_chart_data = pd.DataFrame(
+    {
+        "Scenario": ["Baseline", "Optimized"],
+        "Energy (kWh)": [
+            impact["baseline_energy_kwh"],
+            impact["optimized_energy_kwh"],
+        ],
+    }
+)
+
+with chart_column_1:
+    st.markdown("#### Energy Consumption")
+
+    st.bar_chart(
+        energy_chart_data,
+        x="Scenario",
+        y="Energy (kWh)",
+    )
+
+temperature_chart_data = pd.DataFrame(
+    {
+        "Scenario": ["Baseline", "Optimized"],
+        "Temperature (°C)": [
+            baseline_temperature_c,
+            optimized_temperature_c,
+        ],
+    }
+)
+
+with chart_column_2:
+    st.markdown("#### GPU Temperature")
+
+    st.bar_chart(
+        temperature_chart_data,
+        x="Scenario",
+        y="Temperature (°C)",
+    )
 
 if optimized_power_w > baseline_power_w:
     st.warning(
