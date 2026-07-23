@@ -1,3 +1,8 @@
+from backend.core.operating_modes import (
+    OperatingMode,
+    get_mode_config,
+)
+
 from backend.core.ecoscore import calculate_ecoscore
 from backend.core.risk_assessment import assess_risks
 from backend.core.safety_boundary import evaluate_safety_boundary
@@ -11,87 +16,116 @@ UNSAFE_RISKS = {"High", "Critical"}
 def make_decision(
     gpu: GPUTelemetry,
     workload: Workload,
+    mode: OperatingMode = OperatingMode.BALANCED,
 ) -> dict[str, object]:
     """
-    Generate a safe and explainable recommendation for one
-    GPU-workload combination.
+    Generate a safe, explainable, and mode-aware recommendation
+    for one GPU-workload combination.
     """
 
     ecoscore_result = calculate_ecoscore(gpu, workload)
     safety_result = evaluate_safety_boundary(gpu, workload)
     risks = assess_risks(gpu, workload)
+    mode_config = get_mode_config(mode)
 
     score = int(ecoscore_result["score"])
     optimization_allowed = bool(
         safety_result["optimization_allowed"]
     )
 
-    # Protect the GPU when its temperature is unsafe.
+    # Safety rules override every operating mode.
     if risks["thermal_risk"] in UNSAFE_RISKS:
         action = "Move workload"
         explanation = (
             f"Move {workload.name} away from {gpu.gpu_id} "
             f"because thermal risk is "
-            f"{risks['thermal_risk']}."
+            f"{risks['thermal_risk']}. "
+            f"The safety boundary overrides {mode.value} mode."
         )
 
-    # Protect urgent and sensitive workloads.
     elif (
         risks["deadline_risk"] in UNSAFE_RISKS
         or risks["workload_risk"] in UNSAFE_RISKS
     ):
         action = "Run now"
         explanation = (
-            f"Run {workload.name} without an energy-saving "
-            f"delay because deadline or workload risk is unsafe."
+            f"Run {workload.name} immediately because deadline "
+            f"or workload risk is unsafe. The safety boundary "
+            f"overrides {mode.value} mode."
         )
 
-    # A strong EcoScore means this is a suitable combination.
-    elif optimization_allowed and score >= 80:
+    # Performance mode avoids optional delays.
+    elif mode == OperatingMode.PERFORMANCE:
         action = "Run now"
         explanation = (
-            f"Run {workload.name} on {gpu.gpu_id}. "
-            f"The EcoScore is {score}/100 and all safety "
-            f"boundaries are satisfied."
+            f"Run {workload.name} now because Performance mode "
+            f"prioritizes execution speed. The EcoScore is "
+            f"{score}/100."
         )
 
-    # A flexible workload may wait when the combination is inefficient.
+    # Eco mode accepts a higher score threshold before running.
     elif (
-        optimization_allowed
+        mode == OperatingMode.ECO
+        and mode_config.allow_delay
+        and workload.delay_tolerant
+        and score < 80
+    ):
+        action = "Delay workload"
+        explanation = (
+            f"Delay {workload.name} because Eco mode prioritizes "
+            f"energy efficiency and the current EcoScore is "
+            f"{score}/100."
+        )
+
+    # Balanced mode delays only clearly inefficient combinations.
+    elif (
+        mode == OperatingMode.BALANCED
+        and mode_config.allow_delay
         and workload.delay_tolerant
         and score < 60
     ):
         action = "Delay workload"
         explanation = (
-            f"Delay {workload.name} because it is delay tolerant "
-            f"and the current EcoScore is only {score}/100."
+            f"Delay {workload.name} because Balanced mode found "
+            f"the current EcoScore of {score}/100 too low."
+        )
+
+    elif optimization_allowed and score >= 60:
+        action = "Run now"
+        explanation = (
+            f"Run {workload.name} on {gpu.gpu_id}. The EcoScore "
+            f"is {score}/100 and all safety boundaries are "
+            f"satisfied in {mode.value} mode."
         )
 
     else:
         action = "Keep current placement"
         explanation = (
-            f"Keep {workload.name} on its current placement "
-            f"because no safer or more efficient action is required."
+            f"Keep the current placement because no safer or "
+            f"more efficient action is available in "
+            f"{mode.value} mode."
         )
 
     return {
+        "mode": mode.value,
         "action": action,
         "explanation": explanation,
         "ecoscore": score,
         "rating": ecoscore_result["rating"],
         "optimization_allowed": optimization_allowed,
         "risks": risks,
+        "mode_config": mode_config,
     }
 
 
 if __name__ == "__main__":
     sample_gpu = GPUTelemetry(
-        gpu_id="GPU-3",
-        temperature=35,
-        utilization=0,
-        power_usage=40,
-        idle_time=25,
-        workload=None,
+        gpu_id="GPU-2",
+        temperature=65,
+        utilization=55,
+        power_usage=150,
+        idle_time=0,
+        workload="Current Workload",
     )
 
     sample_workload = Workload(
@@ -104,24 +138,19 @@ if __name__ == "__main__":
         delay_tolerant=True,
     )
 
-    decision = make_decision(
-        sample_gpu,
-        sample_workload,
-    )
-
     print("==============================================")
-    print("       EcoTensor AI Decision Engine")
+    print("     EcoTensor AI Mode-Aware Decisions")
     print("==============================================")
-    print(f"GPU: {sample_gpu.gpu_id}")
-    print(f"Workload: {sample_workload.name}")
-    print(f"EcoScore: {decision['ecoscore']}/100")
-    print(f"Rating: {decision['rating']}")
-    print(
-        f"Optimization allowed: "
-        f"{decision['optimization_allowed']}"
-    )
-    print(f"Recommended action: {decision['action']}")
-    print(f"Explanation: {decision['explanation']}")
 
+    for mode in OperatingMode:
+        decision = make_decision(
+            sample_gpu,
+            sample_workload,
+            mode,
+        )
 
+        print(f"\nMode: {decision['mode']}")
+        print(f"EcoScore: {decision['ecoscore']}/100")
+        print(f"Action: {decision['action']}")
+        print(f"Explanation: {decision['explanation']}")
     
