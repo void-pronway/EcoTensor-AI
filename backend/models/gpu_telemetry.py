@@ -11,4 +11,4 @@ class GPUTelemetry:
     utilization: float
     power_usage: float
     idle_time: int
-    workedload: str | None
+    workload: str | None
