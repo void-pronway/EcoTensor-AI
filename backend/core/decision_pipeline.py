@@ -11,6 +11,50 @@ from backend.simulator.workload_queue import (
 )
 
 
+def apply_workload_assignment(
+    gpu: GPUTelemetry,
+    workload: Workload,
+) -> None:
+    """
+    Update GPU telemetry after assigning a workload.
+    """
+
+    utilization_increase_by_type = {
+        "real-time": 25,
+        "inference": 30,
+        "batch": 35,
+        "training": 50,
+    }
+
+    utilization_increase = utilization_increase_by_type.get(
+        workload.workload_type.lower(),
+        25,
+    )
+
+    gpu.utilization = min(
+        100,
+        gpu.utilization + utilization_increase,
+    )
+
+    gpu.power_usage = min(
+        260,
+        40 + int(gpu.utilization * 2.2),
+    )
+
+    target_temperature = 35 + int(
+        gpu.utilization * 0.5
+    )
+
+    gpu.temperature = min(
+        88,
+        max(gpu.temperature, target_temperature),
+    )
+
+    gpu.idle_time = 0
+    gpu.workload = workload.name
+    workload.assigned_gpu_id = gpu.gpu_id
+
+
 def process_workload(
     gpus: list[GPUTelemetry],
     workload: Workload,
@@ -81,6 +125,34 @@ def run_queue_pipeline(
             mode,
         )
 
+        selected_gpu = cast(
+            GPUTelemetry,
+            result["selected_gpu"],
+        )
+
+        decision = cast(
+            dict[str, object],
+            result["decision"],
+        )
+
+        assignment_applied = decision["action"] == "Run now"
+
+        if assignment_applied:
+            apply_workload_assignment(
+                selected_gpu,
+                workload,
+            )
+
+        result["assignment_applied"] = assignment_applied
+
+        result["post_assignment_state"] = {
+            "gpu_id": selected_gpu.gpu_id,
+            "temperature": selected_gpu.temperature,
+            "utilization": selected_gpu.utilization,
+            "power_usage": selected_gpu.power_usage,
+            "workload": selected_gpu.workload,
+        }
+
         results.append(result)
 
     return results
@@ -128,6 +200,20 @@ if __name__ == "__main__":
         print(f"EcoScore: {decision['ecoscore']}/100")
         print(f"Placement safe: {placement['placement_safe']}")
         print(f"Action: {decision['action']}")
+        post_state = cast(
+            dict[str, object],
+            result["post_assignment_state"],
+        )
+        print(
+            f"Assignment applied: "
+            f"{result['assignment_applied']}"
+        )
+        print(
+            f"GPU state after decision: "
+            f"{post_state['utilization']}% utilization, "
+            f"{post_state['temperature']}°C, "
+            f"{post_state['power_usage']}W, "
+        )
         print(f"Explanation: {decision['explanation']}")
 
     print("\n==============================================")
