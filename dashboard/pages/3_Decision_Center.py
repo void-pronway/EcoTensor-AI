@@ -376,7 +376,7 @@ def record_operator_action(
         assignment_applied,
     )
 
-        # Save the structured backend decision only after
+    # Save the structured backend decision only after
     # the operator takes an action.
     log_decision(output)
 
