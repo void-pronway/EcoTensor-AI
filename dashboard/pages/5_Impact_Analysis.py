@@ -1,9 +1,15 @@
-import streamlit as st
+from typing import cast
+
 import pandas as pd
+import streamlit as st
 
 from backend.core.deadline_risk import calculate_deadline_risk
-from backend.simulator.workload_queue import create_sample_workload_queue
-from dashboard.components.impact_calculator import calculate_impact
+from backend.models.workload import Workload
+from backend.services.impact_service import get_dashboard_impact
+from backend.services.workload_service import (
+    get_dashboard_workloads,
+    get_workload_summary,
+)
 
 
 st.set_page_config(
@@ -15,19 +21,31 @@ st.set_page_config(
 st.title("Impact Analysis")
 
 st.write(
-    "Analyze workload deadline safety and compare estimated "
-    "before-vs-after operational impact."
+    "Review workload safety and compare the estimated operational "
+    "impact before and after an EcoTensor AI optimization decision."
 )
 
 # ---------------------------------------------------------
 # Workload risk analysis
 # ---------------------------------------------------------
 
-workloads = create_sample_workload_queue()
+workload_data = get_dashboard_workloads()
+
+workloads = [
+    Workload(**workload)
+    for workload in workload_data
+]
+
+workload_summary = get_workload_summary(
+    workload_data
+)
+
 workload_rows = []
 
 for workload in workloads:
-    risk = calculate_deadline_risk(workload)
+    deadline_risk = calculate_deadline_risk(
+        workload
+    )
 
     workload_rows.append(
         {
@@ -36,9 +54,11 @@ for workload in workloads:
             "Type": workload.workload_type,
             "Priority": workload.priority,
             "Deadline (min)": workload.deadline_minutes,
-            "Duration (min)": workload.estimated_duration_minutes,
+            "Duration (min)": (
+                workload.estimated_duration_minutes
+            ),
             "Delay Tolerant": workload.delay_tolerant,
-            "Deadline Risk": risk,
+            "Deadline Risk": deadline_risk,
         }
     )
 
@@ -47,163 +67,280 @@ high_risk_count = sum(
     for row in workload_rows
 )
 
-delay_tolerant_count = sum(
-    row["Delay Tolerant"]
-    for row in workload_rows
+summary_column_1, summary_column_2, summary_column_3 = (
+    st.columns(3)
 )
 
-column_1, column_2, column_3 = st.columns(3)
-
-column_1.metric(
+summary_column_1.metric(
     "Total Workloads",
-    len(workload_rows),
+    int(workload_summary["total_workloads"]),
 )
 
-column_2.metric(
+summary_column_2.metric(
     "High-Risk Workloads",
     high_risk_count,
 )
 
-column_3.metric(
+summary_column_3.metric(
     "Delay-Tolerant Workloads",
-    delay_tolerant_count,
+    int(workload_summary["delay_tolerant_workloads"]),
 )
 
 st.subheader("Workload Risk Analysis")
 
 st.dataframe(
     workload_rows,
-    use_container_width=True,
+    width="stretch",
     hide_index=True,
 )
 
 # ---------------------------------------------------------
-# Before-vs-after impact simulation
+# Impact settings
 # ---------------------------------------------------------
 
 st.divider()
-st.subheader("Before vs After Impact Simulation")
+st.subheader("Impact Simulation Settings")
 
 st.caption(
-    "These values are editable simulation assumptions, "
-    "not measurements from a real GPU cluster."
+    "The baseline and optimized GPU scenarios are provided by the "
+    "official backend impact service. Duration and electricity rate "
+    "can be adjusted for demonstration purposes."
 )
 
-input_column_1, input_column_2, input_column_3 = st.columns(3)
+input_column_1, input_column_2 = st.columns(2)
 
 with input_column_1:
-    baseline_power_w = st.number_input(
-        "Baseline Power (W)",
-        min_value=0.0,
-        value=230.0,
-        step=10.0,
-    )
-
-    baseline_temperature_c = st.number_input(
-        "Baseline Temperature (°C)",
-        min_value=0.0,
-        value=72.0,
-        step=1.0,
-    )
-
-with input_column_2:
-    optimized_power_w = st.number_input(
-        "Optimized Power (W)",
-        min_value=0.0,
-        value=180.0,
-        step=10.0,
-    )
-
-    optimized_temperature_c = st.number_input(
-        "Optimized Temperature (°C)",
-        min_value=0.0,
-        value=64.0,
-        step=1.0,
-    )
-
-with input_column_3:
     duration_minutes = st.number_input(
         "Simulation Duration (minutes)",
         min_value=1,
         value=60,
-        step=10,
+        step=15,
     )
 
+with input_column_2:
     electricity_rate = st.number_input(
-        "Electricity Rate (BDT/kWh)",
+        "Electricity Rate (৳/kWh)",
         min_value=0.0,
         value=12.0,
-        step=1.0,
+        step=0.5,
+        format="%.2f",
     )
 
-    carbon_factor = st.number_input(
-        "Carbon Factor (kg CO₂/kWh)",
-        min_value=0.0,
-        value=0.50,
-        step=0.05,
-    )
-
-impact = calculate_impact(
-    baseline_power_w=baseline_power_w,
-    optimized_power_w=optimized_power_w,
-    duration_minutes=duration_minutes,
-    electricity_rate_per_kwh=electricity_rate,
-    carbon_factor_kg_per_kwh=carbon_factor,
-    baseline_temperature_c=baseline_temperature_c,
-    optimized_temperature_c=optimized_temperature_c,
+impact_result = get_dashboard_impact(
+    duration_minutes=int(duration_minutes),
+    electricity_rate_per_kwh=float(
+        electricity_rate
+    ),
+    currency="BDT",
+    currency_symbol="৳",
 )
 
-result_column_1, result_column_2, result_column_3 = st.columns(3)
+baseline_gpu = cast(
+    dict[str, object],
+    impact_result["baseline_gpu"],
+)
+
+optimized_gpu = cast(
+    dict[str, object],
+    impact_result["optimized_gpu"],
+)
+
+impact = cast(
+    dict[str, object],
+    impact_result["impact"],
+)
+
+currency = str(
+    impact_result["currency"]
+)
+
+currency_symbol = str(
+    impact_result["currency_symbol"]
+)
+
+# ---------------------------------------------------------
+# Before-versus-after GPU comparison
+# ---------------------------------------------------------
+
+st.divider()
+st.subheader("Before vs After GPU Comparison")
+
+baseline_column, optimized_column = st.columns(2)
+
+with baseline_column:
+    with st.container(border=True):
+        st.markdown("### Baseline")
+
+        st.metric(
+            "GPU",
+            str(baseline_gpu["gpu_id"]),
+        )
+
+        baseline_metric_1, baseline_metric_2 = (
+            st.columns(2)
+        )
+
+        baseline_metric_1.metric(
+            "Power",
+            f"{float(baseline_gpu['power_usage']):.0f} W",
+        )
+
+        baseline_metric_2.metric(
+            "Temperature",
+            f"{float(baseline_gpu['temperature']):.0f} °C",
+        )
+
+        st.metric(
+            "Utilization",
+            f"{float(baseline_gpu['utilization']):.0f}%",
+        )
+
+        st.write(
+            f"**Workload:** "
+            f"{baseline_gpu['workload']}"
+        )
+
+with optimized_column:
+    with st.container(border=True):
+        st.markdown("### Optimized")
+
+        st.metric(
+            "GPU",
+            str(optimized_gpu["gpu_id"]),
+        )
+
+        optimized_metric_1, optimized_metric_2 = (
+            st.columns(2)
+        )
+
+        optimized_metric_1.metric(
+            "Power",
+            f"{float(optimized_gpu['power_usage']):.0f} W",
+        )
+
+        optimized_metric_2.metric(
+            "Temperature",
+            f"{float(optimized_gpu['temperature']):.0f} °C",
+        )
+
+        st.metric(
+            "Utilization",
+            f"{float(optimized_gpu['utilization']):.0f}%",
+        )
+
+        st.write(
+            f"**Workload:** "
+            f"{optimized_gpu['workload']}"
+        )
+
+# ---------------------------------------------------------
+# Calculated impact
+# ---------------------------------------------------------
+
+st.divider()
+st.subheader("Estimated Operational Impact")
+
+result_column_1, result_column_2, result_column_3 = (
+    st.columns(3)
+)
 
 result_column_1.metric(
-    "Energy Saved",
-    f"{impact['energy_saved_kwh']} kWh",
+    "Power Reduction",
+    f"{float(impact['power_reduction_watts']):.0f} W",
 )
 
 result_column_2.metric(
-    "Estimated Cost Saved",
-    f"{impact['cost_saved']} BDT",
+    "Power Reduction",
+    f"{float(impact['power_reduction_percent']):.2f}%",
 )
 
 result_column_3.metric(
-    "Estimated Carbon Reduced",
-    f"{impact['carbon_reduced_kg']} kg CO₂",
+    "Energy Saved",
+    f"{float(impact['energy_saved_kwh']):.3f} kWh",
 )
 
-result_column_4, result_column_5, result_column_6 = st.columns(3)
+result_column_4, result_column_5, result_column_6 = (
+    st.columns(3)
+)
 
 result_column_4.metric(
-    "Baseline Energy",
-    f"{impact['baseline_energy_kwh']} kWh",
+    "Estimated Cost Saved",
+    (
+        f"{currency_symbol}"
+        f"{float(impact['cost_saved']):.3f}"
+    ),
 )
 
 result_column_5.metric(
-    "Optimized Energy",
-    f"{impact['optimized_energy_kwh']} kWh",
+    "Temperature Improvement",
+    (
+        f"{float(impact['temperature_improvement_celsius']):.1f} °C"
+    ),
 )
 
 result_column_6.metric(
-    "Temperature Reduction",
-    f"{impact['temperature_reduction_c']} °C",
+    "Utilization Change",
+    (
+        f"{float(impact['utilization_change_points']):.1f} "
+        f"percentage points"
+    ),
 )
+
+st.info(
+    f"Currency: {currency}. The electricity rate of "
+    f"{currency_symbol}{float(electricity_rate):.2f}/kWh is a "
+    "configurable prototype assumption and is not presented as an "
+    "official national electricity tariff."
+)
+
 # ---------------------------------------------------------
-# Before-vs-after visual comparison
+# Visual comparison
 # ---------------------------------------------------------
 
 st.divider()
 st.subheader("Visual Before vs After Comparison")
 
-chart_column_1, chart_column_2 = st.columns(2)
-
 energy_chart_data = pd.DataFrame(
     {
         "Scenario": ["Baseline", "Optimized"],
         "Energy (kWh)": [
-            impact["baseline_energy_kwh"],
-            impact["optimized_energy_kwh"],
+            float(impact["baseline_energy_kwh"]),
+            float(impact["optimized_energy_kwh"]),
         ],
     }
 )
+
+power_chart_data = pd.DataFrame(
+    {
+        "Scenario": ["Baseline", "Optimized"],
+        "Power (W)": [
+            float(baseline_gpu["power_usage"]),
+            float(optimized_gpu["power_usage"]),
+        ],
+    }
+)
+
+temperature_chart_data = pd.DataFrame(
+    {
+        "Scenario": ["Baseline", "Optimized"],
+        "Temperature (°C)": [
+            float(baseline_gpu["temperature"]),
+            float(optimized_gpu["temperature"]),
+        ],
+    }
+)
+
+utilization_chart_data = pd.DataFrame(
+    {
+        "Scenario": ["Baseline", "Optimized"],
+        "Utilization (%)": [
+            float(baseline_gpu["utilization"]),
+            float(optimized_gpu["utilization"]),
+        ],
+    }
+)
+
+chart_column_1, chart_column_2 = st.columns(2)
 
 with chart_column_1:
     st.markdown("#### Energy Consumption")
@@ -214,17 +351,18 @@ with chart_column_1:
         y="Energy (kWh)",
     )
 
-temperature_chart_data = pd.DataFrame(
-    {
-        "Scenario": ["Baseline", "Optimized"],
-        "Temperature (°C)": [
-            baseline_temperature_c,
-            optimized_temperature_c,
-        ],
-    }
-)
-
 with chart_column_2:
+    st.markdown("#### Power Usage")
+
+    st.bar_chart(
+        power_chart_data,
+        x="Scenario",
+        y="Power (W)",
+    )
+
+chart_column_3, chart_column_4 = st.columns(2)
+
+with chart_column_3:
     st.markdown("#### GPU Temperature")
 
     st.bar_chart(
@@ -233,11 +371,15 @@ with chart_column_2:
         y="Temperature (°C)",
     )
 
-if optimized_power_w > baseline_power_w:
-    st.warning(
-        "Optimized power is higher than baseline power, "
-        "so estimated energy savings are zero."
+with chart_column_4:
+    st.markdown("#### GPU Utilization")
+
+    st.bar_chart(
+        utilization_chart_data,
+        x="Scenario",
+        y="Utilization (%)",
     )
+
 # ---------------------------------------------------------
 # Export impact report
 # ---------------------------------------------------------
@@ -248,25 +390,61 @@ st.subheader("Export Impact Report")
 impact_report = pd.DataFrame(
     [
         {
-            "Total Workloads": len(workload_rows),
+            "Total Workloads": int(
+                workload_summary["total_workloads"]
+            ),
             "High-Risk Workloads": high_risk_count,
-            "Delay-Tolerant Workloads": delay_tolerant_count,
-            "Baseline Power (W)": baseline_power_w,
-            "Optimized Power (W)": optimized_power_w,
-            "Duration (minutes)": duration_minutes,
-            "Baseline Energy (kWh)": impact["baseline_energy_kwh"],
-            "Optimized Energy (kWh)": impact["optimized_energy_kwh"],
-            "Energy Saved (kWh)": impact["energy_saved_kwh"],
-            "Cost Saved (BDT)": impact["cost_saved"],
-            "Carbon Reduced (kg CO₂)": impact["carbon_reduced_kg"],
-            "Temperature Reduction (°C)": impact[
-                "temperature_reduction_c"
+            "Delay-Tolerant Workloads": int(
+                workload_summary[
+                    "delay_tolerant_workloads"
+                ]
+            ),
+            "Baseline GPU": baseline_gpu["gpu_id"],
+            "Optimized GPU": optimized_gpu["gpu_id"],
+            "Baseline Power (W)": baseline_gpu[
+                "power_usage"
             ],
+            "Optimized Power (W)": optimized_gpu[
+                "power_usage"
+            ],
+            "Duration (minutes)": int(
+                duration_minutes
+            ),
+            "Electricity Rate (৳/kWh)": float(
+                electricity_rate
+            ),
+            "Power Reduction (W)": impact[
+                "power_reduction_watts"
+            ],
+            "Power Reduction (%)": impact[
+                "power_reduction_percent"
+            ],
+            "Baseline Energy (kWh)": impact[
+                "baseline_energy_kwh"
+            ],
+            "Optimized Energy (kWh)": impact[
+                "optimized_energy_kwh"
+            ],
+            "Energy Saved (kWh)": impact[
+                "energy_saved_kwh"
+            ],
+            "Estimated Cost Saved (৳)": impact[
+                "cost_saved"
+            ],
+            "Temperature Improvement (°C)": impact[
+                "temperature_improvement_celsius"
+            ],
+            "Utilization Change (percentage points)": (
+                impact["utilization_change_points"]
+            ),
+            "Currency": currency,
         }
     ]
 )
 
-report_csv = impact_report.to_csv(index=False)
+report_csv = impact_report.to_csv(
+    index=False
+).encode("utf-8-sig")
 
 st.download_button(
     label="Download Impact Report as CSV",
@@ -274,8 +452,9 @@ st.download_button(
     file_name="ecotensor_impact_report.csv",
     mime="text/csv",
 )
-st.info(
-    "This section currently uses operator-provided simulation assumptions. "
-    "It will later receive values automatically from EcoTensor AI telemetry "
-    "and decision results."
+
+st.caption(
+    "Impact calculations are provided by the official EcoTensor AI "
+    "backend impact service. The dashboard handles presentation, "
+    "visual comparison, localization, and CSV export."
 )

@@ -3,12 +3,13 @@ from typing import cast
 
 import streamlit as st
 
+from backend.core.decision_log import log_decision
 from backend.core.decision_pipeline import (
     apply_workload_assignment,
     build_decision_output,
     process_workload,
 )
-from backend.core.operating_modes import OperatingMode
+from backend.services.decision_service import parse_operating_mode
 from backend.models.gpu_telemetry import GPUTelemetry
 from backend.models.workload import Workload
 from backend.simulator.workload_queue import (
@@ -68,15 +69,21 @@ workloads = cast(
 )
 
 # Use the mode selected on the Settings page.
-selected_mode_value = st.session_state.get(
-    "operating_mode",
-    OperatingMode.BALANCED.value,
+selected_mode_value = str(
+    st.session_state.get(
+        "operating_mode",
+        "Balanced",
+    )
 )
 
 try:
-    selected_mode = OperatingMode(selected_mode_value)
+    selected_mode = parse_operating_mode(
+        selected_mode_value
+    )
 except ValueError:
-    selected_mode = OperatingMode.BALANCED
+    selected_mode = parse_operating_mode(
+        "Balanced"
+    )
 
 control_column_1, control_column_2 = st.columns([3, 1])
 
@@ -368,6 +375,10 @@ def record_operator_action(
         pipeline_result,
         assignment_applied,
     )
+
+        # Save the structured backend decision only after
+    # the operator takes an action.
+    log_decision(output)
 
     st.session_state.operator_decision_log.append(
         {
