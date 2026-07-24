@@ -61,17 +61,71 @@ class DashboardServiceTests(unittest.TestCase):
         self.assertEqual(summary["total_gpus"], 4)
         self.assertEqual(summary["active_gpus"], 3)
         self.assertEqual(summary["idle_gpus"], 1)
+
         self.assertEqual(
             summary["average_temperature"],
             56.0,
         )
+
         self.assertEqual(
             summary["average_utilization"],
             43.75,
         )
+
         self.assertEqual(
             summary["total_power_usage"],
             555.0,
+        )
+
+    def test_telemetry_service_continues_existing_snapshot(
+        self,
+    ):
+        """
+        Continue from existing telemetry without recreating
+        the original sample cluster.
+        """
+
+        current_telemetry = get_dashboard_telemetry(
+            update_cycles=0,
+        )
+
+        original_temperature = float(
+            current_telemetry[0]["temperature"]
+        )
+
+        def advance_temperature(gpu):
+            gpu.temperature += 1
+
+        with patch(
+            "backend.services.telemetry_service."
+            "create_sample_gpus"
+        ) as mock_create_sample_gpus:
+            with patch(
+                "backend.services.telemetry_service."
+                "update_gpu_telemetry",
+                side_effect=advance_temperature,
+            ) as mock_update_gpu_telemetry:
+                updated_telemetry = get_dashboard_telemetry(
+                    update_cycles=1,
+                    current_telemetry=current_telemetry,
+                )
+
+        mock_create_sample_gpus.assert_not_called()
+
+        self.assertEqual(
+            mock_update_gpu_telemetry.call_count,
+            len(current_telemetry),
+        )
+
+        self.assertEqual(
+            float(updated_telemetry[0]["temperature"]),
+            original_temperature + 1,
+        )
+
+        # The supplied dictionary snapshot must remain unchanged.
+        self.assertEqual(
+            float(current_telemetry[0]["temperature"]),
+            original_temperature,
         )
 
     def test_telemetry_service_rejects_negative_cycles(self):
