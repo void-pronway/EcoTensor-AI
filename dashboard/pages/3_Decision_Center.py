@@ -9,7 +9,7 @@ from backend.core.decision_pipeline import (
     build_decision_output,
     process_workload,
 )
-from backend.core.operating_modes import OperatingMode
+from backend.services.decision_service import parse_operating_mode
 from backend.models.gpu_telemetry import GPUTelemetry
 from backend.models.workload import Workload
 from backend.simulator.workload_queue import (
@@ -69,15 +69,21 @@ workloads = cast(
 )
 
 # Use the mode selected on the Settings page.
-selected_mode_value = st.session_state.get(
-    "operating_mode",
-    OperatingMode.BALANCED.value,
+selected_mode_value = str(
+    st.session_state.get(
+        "operating_mode",
+        "Balanced",
+    )
 )
 
 try:
-    selected_mode = OperatingMode(selected_mode_value)
+    selected_mode = parse_operating_mode(
+        selected_mode_value
+    )
 except ValueError:
-    selected_mode = OperatingMode.BALANCED
+    selected_mode = parse_operating_mode(
+        "Balanced"
+    )
 
 control_column_1, control_column_2 = st.columns([3, 1])
 
