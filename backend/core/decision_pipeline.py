@@ -156,6 +156,7 @@ def process_and_structure_workload(
     gpus: list[GPUTelemetry],
     workload: Workload,
     mode: OperatingMode,
+    log_result: bool = True,
 ) -> DecisionOutput:
     """
     Process one workload and return dashboard-ready output.
@@ -191,12 +192,15 @@ def process_and_structure_workload(
         result,
         assignment_applied,
     )
-    log_decision(output)
+    if log_result:
+        log_decision(output)
+
     return output
 
 
 def run_decision_pipeline(
     mode: OperatingMode = OperatingMode.BALANCED,
+    log_result: bool = True,
 ) -> DecisionOutput:
     """
     Process the first workload in the queue.
@@ -209,11 +213,13 @@ def run_decision_pipeline(
         gpus,
         workload_queue[0],
         mode,
+        log_result,
     )
 
 
 def run_queue_pipeline(
     mode: OperatingMode = OperatingMode.BALANCED,
+    log_results: bool = True,
 ) -> list[DecisionOutput]:
     """
     Process every queued workload and return structured outputs.
@@ -226,9 +232,10 @@ def run_queue_pipeline(
 
     for workload in workload_queue:
         output = process_and_structure_workload(
-            gpus,
-            workload,
-            mode,
+        gpus,
+        workload,
+        mode,
+        log_results,
         )
 
         outputs.append(output)
