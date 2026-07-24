@@ -9,9 +9,13 @@ from backend.simulator.simulator import (
 
 def get_dashboard_telemetry(
     update_cycles: int = 1,
+    current_telemetry: list[dict[str, object]] | None = None,
 ) -> list[dict[str, object]]:
     """
     Return GPU telemetry in a dashboard-friendly format.
+
+    When current_telemetry is provided, continue updating that
+    existing snapshot instead of recreating the sample cluster.
 
     update_cycles controls how many simulated telemetry updates
     are applied before returning the snapshot.
@@ -22,7 +26,13 @@ def get_dashboard_telemetry(
             "update_cycles cannot be negative."
         )
 
-    gpus = create_sample_gpus()
+    if current_telemetry is None:
+        gpus = create_sample_gpus()
+    else:
+        gpus = [
+            GPUTelemetry(**gpu_data)
+            for gpu_data in current_telemetry
+        ]
 
     for _ in range(update_cycles):
         for gpu in gpus:
