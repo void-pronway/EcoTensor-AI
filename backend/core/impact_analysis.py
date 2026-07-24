@@ -144,7 +144,7 @@ if __name__ == "__main__":
         baseline_gpu=baseline_gpu,
         optimized_gpu=optimized_gpu,
         duration_minutes=60,
-        electricity_rate_per_kwh=0.12,
+        electricity_rate_per_kwh=12.0,
     )
 
     print("==============================================")
