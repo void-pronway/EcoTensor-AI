@@ -28,16 +28,37 @@ mode_values = [
     for mode in OperatingMode
 ]
 
+# Permanent value shared across all dashboard pages.
 if "operating_mode" not in st.session_state:
     st.session_state["operating_mode"] = OperatingMode.BALANCED.value
 
-selected_mode_value = st.selectbox(
+
+def save_operating_mode() -> None:
+    """
+    Copy the temporary widget value into permanent session state.
+    """
+
+    st.session_state["operating_mode"] = st.session_state[
+        "_operating_mode"
+    ]
+
+
+# Restore the permanent value whenever the Settings page opens.
+st.session_state["_operating_mode"] = st.session_state[
+    "operating_mode"
+]
+
+st.selectbox(
     "Operating Mode",
     options=mode_values,
-    key="operating_mode",
+    key="_operating_mode",
+    on_change=save_operating_mode,
 )
 
-selected_mode = OperatingMode(selected_mode_value)
+selected_mode = OperatingMode(
+    st.session_state["operating_mode"]
+)
+
 mode_config = get_mode_config(selected_mode)
 
 st.success(
