@@ -11,7 +11,7 @@
 [![Status](https://img.shields.io/badge/Status-Functional%20Prototype-2563eb?style=for-the-badge)](#-project-status)
 [![Python](https://img.shields.io/badge/Python-3.12-3776ab?style=for-the-badge&logo=python&logoColor=white)](#-technology-stack)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.60.0-ff4b4b?style=for-the-badge&logo=streamlit&logoColor=white)](#-technology-stack)
-[![Tests](https://img.shields.io/badge/Tests-39%20Passing-22c55e?style=for-the-badge)](#-testing)
+[![Tests](https://img.shields.io/badge/Tests-83%20Passing-22c55e?style=for-the-badge)](#-testing)
 [![Decision Engine](https://img.shields.io/badge/Engine-Explainable%20Rule--Based-7c3aed?style=for-the-badge)](#-decision-intelligence)
 [![License](https://img.shields.io/badge/License-Pending-lightgrey?style=for-the-badge)](#-license)
 
@@ -352,8 +352,16 @@ cd EcoTensor-AI
 
 ## Create a virtual environment
 
+### Windows
+
+```powershell
+py -3.12 -m venv .venv
+```
+
+### macOS or Linux
+
 ```bash
-python -m venv .venv
+python3.12 -m venv .venv
 ```
 
 ## Activate the environment
@@ -361,7 +369,7 @@ python -m venv .venv
 ### Windows PowerShell
 
 ```powershell
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 ```
 
 ### Windows Command Prompt
@@ -376,17 +384,29 @@ python -m venv .venv
 source .venv/bin/activate
 ```
 
+## Verify the Python version
+
+```bash
+python --version
+```
+
+Expected:
+
+```text
+Python 3.12.x
+```
+
 ## Install dependencies
 
 ```bash
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 ## Start the dashboard
 
 ```bash
-streamlit run dashboard/app.py
+python -m streamlit run dashboard/app.py
 ```
 
 Open:
@@ -406,7 +426,15 @@ The command-line simulator updates synthetic GPU telemetry every two seconds.
 ## Run the test suite
 
 ```bash
-python -m unittest discover -s . -p "test_*.py" -v
+python -m unittest discover -s tests -t . -p "test_*.py" -v
+```
+
+Expected result:
+
+```text
+Ran 83 tests
+
+OK
 ```
 
 ---
@@ -1451,7 +1479,7 @@ EcoTensor AI uses Python's built-in `unittest` framework.
 ## Run all tests
 
 ```bash
-python -m unittest discover -s . -p "test_*.py" -v
+python -m unittest discover -s tests -t . -p "test_*.py" -v
 ```
 
 ## Current result
@@ -1660,7 +1688,7 @@ git checkout -b feature/<feature-name>
 ## Run tests
 
 ```bash
-python -m unittest discover -s . -p "test_*.py" -v
+python -m unittest discover -s tests -t . -p "test_*.py" -v
 ```
 
 ## Commit changes
