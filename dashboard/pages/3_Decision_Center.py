@@ -3,6 +3,7 @@ from typing import cast
 
 import streamlit as st
 
+from backend.core.decision_log import log_decision
 from backend.core.decision_pipeline import (
     apply_workload_assignment,
     build_decision_output,
@@ -368,6 +369,10 @@ def record_operator_action(
         pipeline_result,
         assignment_applied,
     )
+
+        # Save the structured backend decision only after
+    # the operator takes an action.
+    log_decision(output)
 
     st.session_state.operator_decision_log.append(
         {
