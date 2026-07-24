@@ -1,0 +1,2 @@
+import { cn } from "@/lib/cn";
+export function Progress({ value, className, indicatorClassName }: { value: number; className?: string; indicatorClassName?: string }) { return <div className={cn("h-2 overflow-hidden rounded-full bg-white/[.07]", className)}><div className={cn("h-full rounded-full bg-gradient-to-r from-[var(--brand)] to-[var(--cyan)] transition-all duration-700", indicatorClassName)} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></div>; }

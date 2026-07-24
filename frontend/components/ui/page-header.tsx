@@ -1,0 +1,3 @@
+export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: string; description: string; actions?: React.ReactNode }) {
+  return <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between"><div className="max-w-3xl">{eyebrow && <p className="mb-2 text-xs font-semibold uppercase tracking-[.2em] text-[var(--brand-bright)]">{eyebrow}</p>}<h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{title}</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--muted)] md:text-base">{description}</p></div>{actions && <div className="flex flex-wrap gap-2">{actions}</div>}</div>;
+}
