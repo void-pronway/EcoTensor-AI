@@ -2,7 +2,11 @@ import pandas as pd
 import streamlit as st
 
 from backend.core.thermal_risk import calculate_thermal_risk
-from dashboard.components.demo_data import create_gpu_snapshot
+from backend.models.gpu_telemetry import GPUTelemetry
+from backend.services.telemetry_service import (
+    get_cluster_summary,
+    get_dashboard_telemetry,
+)
 
 
 st.set_page_config(
@@ -18,32 +22,38 @@ st.write(
     "workload status, and thermal health."
 )
 
-# Load the dashboard-safe GPU demonstration snapshot.
-gpus = create_gpu_snapshot()
+# ---------------------------------------------------------
+# Official backend telemetry service
+# ---------------------------------------------------------
+
+telemetry = get_dashboard_telemetry(
+    update_cycles=1,
+)
+
+cluster_summary = get_cluster_summary(
+    telemetry,
+)
+
+# Reconstruct telemetry objects only for the shared
+# backend thermal-risk calculation.
+gpus = [
+    GPUTelemetry(**gpu_data)
+    for gpu_data in telemetry
+]
 
 thermal_risks = {
     gpu.gpu_id: calculate_thermal_risk(gpu)
     for gpu in gpus
 }
 
-# ---------------------------------------------------------
-# Cluster summary
-# ---------------------------------------------------------
-
-total_power = sum(gpu.power_usage for gpu in gpus)
-
-average_temperature = sum(
-    gpu.temperature for gpu in gpus
-) / len(gpus)
-
-average_utilization = sum(
-    gpu.utilization for gpu in gpus
-) / len(gpus)
-
 unsafe_gpu_count = sum(
     risk in ["High", "Critical"]
     for risk in thermal_risks.values()
 )
+
+# ---------------------------------------------------------
+# Cluster summary
+# ---------------------------------------------------------
 
 summary_column_1, summary_column_2, summary_column_3, summary_column_4 = (
     st.columns(4)
@@ -51,26 +61,40 @@ summary_column_1, summary_column_2, summary_column_3, summary_column_4 = (
 
 summary_column_1.metric(
     "Total GPUs",
-    len(gpus),
+    int(cluster_summary["total_gpus"]),
 )
 
 summary_column_2.metric(
     "Average Temperature",
-    f"{average_temperature:.1f} °C",
+    f"{float(cluster_summary['average_temperature']):.1f} °C",
 )
 
 summary_column_3.metric(
     "Average Utilization",
-    f"{average_utilization:.1f}%",
+    f"{float(cluster_summary['average_utilization']):.1f}%",
 )
 
 summary_column_4.metric(
     "Total Power Usage",
-    f"{total_power} W",
+    f"{float(cluster_summary['total_power_usage']):.0f} W",
+)
+
+activity_column_1, activity_column_2 = st.columns(2)
+
+activity_column_1.metric(
+    "Active GPUs",
+    int(cluster_summary["active_gpus"]),
+)
+
+activity_column_2.metric(
+    "Idle GPUs",
+    int(cluster_summary["idle_gpus"]),
 )
 
 if unsafe_gpu_count == 0:
-    st.success("All GPUs are currently within safe thermal conditions.")
+    st.success(
+        "All GPUs are currently within safe thermal conditions."
+    )
 else:
     st.warning(
         f"{unsafe_gpu_count} GPU(s) currently have High or Critical "
@@ -93,9 +117,7 @@ for index, gpu in enumerate(gpus):
         with st.container(border=True):
             st.markdown(f"### {gpu.gpu_id}")
 
-            if risk == "Critical":
-                st.error(f"Thermal Risk: {risk}")
-            elif risk == "High":
+            if risk in ["Critical", "High"]:
                 st.error(f"Thermal Risk: {risk}")
             elif risk == "Medium":
                 st.warning(f"Thermal Risk: {risk}")
@@ -114,10 +136,15 @@ for index, gpu in enumerate(gpus):
                 f"{gpu.power_usage} W",
             )
 
-            st.write(f"**Utilization:** {gpu.utilization}%")
+            st.write(
+                f"**Utilization:** {gpu.utilization}%"
+            )
 
             st.progress(
-                gpu.utilization / 100,
+                min(
+                    max(float(gpu.utilization) / 100, 0.0),
+                    1.0,
+                )
             )
 
             workload_name = (
@@ -126,8 +153,13 @@ for index, gpu in enumerate(gpus):
                 else "No active workload"
             )
 
-            st.write(f"**Current Workload:** {workload_name}")
-            st.write(f"**Idle Time:** {gpu.idle_time}")
+            st.write(
+                f"**Current Workload:** {workload_name}"
+            )
+
+            st.write(
+                f"**Idle Time:** {gpu.idle_time}"
+            )
 
 # ---------------------------------------------------------
 # Full telemetry table
@@ -155,11 +187,12 @@ gpu_table = pd.DataFrame(gpu_rows)
 
 st.dataframe(
     gpu_table,
-    use_container_width=True,
+    width="stretch",
     hide_index=True,
 )
 
 st.caption(
-    "GPU telemetry currently comes from the dashboard-safe demonstration "
-    "snapshot. Thermal-risk results come from the shared backend."
+    "GPU telemetry and cluster summary are provided through the official "
+    "backend telemetry service. Thermal-risk assessment comes from the "
+    "shared EcoTensor AI backend."
 )
