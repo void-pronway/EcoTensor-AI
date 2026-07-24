@@ -149,12 +149,12 @@ for mode in OperatingMode:
 
 st.dataframe(
     comparison_rows,
-    use_container_width=True,
+    width="stretch",
     hide_index=True,
 )
 
 st.caption(
     "Operating-mode configurations come from the shared backend. "
-    "The selected mode is stored for the current dashboard session. "
-    "The decision engine does not yet consume this mode automatically."
+    "The selected mode is stored for the current dashboard session "
+    "and is used by the Decision Center when generating recommendations."
 )
