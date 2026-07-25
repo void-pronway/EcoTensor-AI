@@ -27,3 +27,8 @@ class ModeUpdateRequest(BaseModel):
 
 class ResetDemoRequest(BaseModel):
     clear_api_audit_events: bool = True
+
+
+class RunProofRequest(BaseModel):
+    mode: OperatingModeName | None = None
+    carbon_intensity_g_per_kwh: float = Field(default=475.0, ge=0, le=2000)

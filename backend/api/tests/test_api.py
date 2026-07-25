@@ -30,3 +30,21 @@ def test_decision_analysis() -> None:
     payload = response.json()
     assert payload["workload"]["workload_id"] == "NOVA-001"
     assert payload["selected_gpu"]["gpu_id"].startswith("GPU-")
+
+
+def test_proof_run_and_log() -> None:
+    run_response = client.post(
+        "/api/proof/run",
+        json={
+            "mode": "Balanced",
+            "carbon_intensity_g_per_kwh": 475,
+        },
+    )
+    assert run_response.status_code == 200
+    run_payload = run_response.json()
+    assert run_payload["summary"]["total_jobs"] >= 4
+    assert "actual_energy_saved_kwh" in run_payload["items"][0]["comparison"]
+
+    log_response = client.get("/api/proof")
+    assert log_response.status_code == 200
+    assert len(log_response.json()["items"]) == run_payload["summary"]["total_jobs"]

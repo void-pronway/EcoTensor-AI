@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BrainCircuit, Gauge, History, LayoutDashboard, Leaf, Settings, Thermometer, X } from "lucide-react";
+import { Activity, BrainCircuit, ClipboardCheck, Gauge, History, LayoutDashboard, Leaf, Settings, Thermometer, X } from "lucide-react";
 import { Logo } from "@/components/layout/logo";
 import { cn } from "@/lib/cn";
 
@@ -12,6 +12,7 @@ const navigation = [
   { href: "/console/workloads", label: "Workloads", icon: Activity },
   { href: "/console/decisions", label: "Decision Center", icon: BrainCircuit },
   { href: "/console/impact", label: "Impact", icon: Leaf },
+  { href: "/console/proof", label: "Proof & Baseline", icon: ClipboardCheck },
   { href: "/console/audit", label: "Audit Log", icon: History },
   { href: "/console/settings", label: "Settings", icon: Settings },
 ];

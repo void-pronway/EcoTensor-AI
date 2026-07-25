@@ -13,6 +13,7 @@ from backend.api.routers import (
     health,
     history,
     impact,
+    proof,
     settings,
     telemetry,
     workloads,
@@ -26,10 +27,10 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="EcoTensor AI API",
-    version="1.0.0",
+    version="1.1.0",
     description=(
         "A thin browser-facing adapter over the existing EcoTensor AI "
-        "simulation, risk, placement, decision, impact, and history services."
+        "simulation, risk, placement, decision, proof, impact, and history services."
     ),
     lifespan=lifespan,
 )
@@ -72,5 +73,6 @@ app.include_router(telemetry.router, prefix="/api")
 app.include_router(workloads.router, prefix="/api")
 app.include_router(decisions.router, prefix="/api")
 app.include_router(impact.router, prefix="/api")
+app.include_router(proof.router, prefix="/api")
 app.include_router(history.router, prefix="/api")
 app.include_router(settings.router, prefix="/api")
