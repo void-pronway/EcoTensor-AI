@@ -205,3 +205,83 @@ export interface HealthResponse {
   simulation_mode: boolean;
   real_gpu_control: boolean;
 }
+
+export interface ProofRunMetrics {
+  average_power_watts: number;
+  duration_minutes: number;
+  energy_kwh: number;
+  carbon_kg: number;
+  post_temperature_celsius?: number;
+  post_utilization_percent?: number;
+}
+
+export interface ProofRecord {
+  proof_id: string;
+  run_id: string;
+  created_at: string;
+  workload: Workload;
+  operating_mode: OperatingMode;
+  decision: {
+    action: string;
+    ecoscore: number;
+    rating: string;
+    explanation: string;
+    placement_safe: boolean;
+  };
+  optimized: {
+    gpu_id: string;
+    prediction: ProofRunMetrics;
+    actual: ProofRunMetrics;
+  };
+  baseline: {
+    policy: string;
+    gpu_id: string;
+    prediction: ProofRunMetrics;
+    actual: ProofRunMetrics;
+  };
+  comparison: {
+    predicted_energy_saved_kwh: number;
+    predicted_carbon_saved_kg: number;
+    actual_energy_saved_kwh: number;
+    actual_carbon_saved_kg: number;
+    actual_energy_saved_percent: number;
+  };
+  verification: {
+    status: "Verified" | "Not verified";
+    prediction_accuracy_percent: number;
+    optimized_energy_error_kwh: number;
+    optimized_energy_error_percent: number;
+    saving_error_kwh: number;
+    reason: string;
+  };
+  simulation: {
+    synthetic_gpu_data: boolean;
+    carbon_intensity_g_per_kwh: number;
+    measurement_note: string;
+  };
+}
+
+export interface ProofSummary {
+  total_jobs: number;
+  verified_jobs: number;
+  not_verified_jobs: number;
+  verification_rate_percent: number;
+  total_predicted_energy_saved_kwh: number;
+  total_actual_energy_saved_kwh: number;
+  total_actual_carbon_saved_kg: number;
+  total_baseline_actual_energy_kwh: number;
+  total_optimized_actual_energy_kwh: number;
+  actual_energy_saving_percent: number;
+  average_prediction_accuracy_percent: number;
+  carbon_intensity_g_per_kwh: number;
+  baseline_policy: string;
+  measurement_scope: string;
+}
+
+export interface ProofResponse {
+  run_id: string | null;
+  created_at: string | null;
+  mode: OperatingMode;
+  summary: ProofSummary;
+  items: ProofRecord[];
+}

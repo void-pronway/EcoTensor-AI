@@ -7,6 +7,7 @@ import type {
   ImpactResponse,
   OperatingMode,
   OperatorActionResponse,
+  ProofResponse,
   SettingsResponse,
   TelemetryHistoryPoint,
   WorkloadResponse,
@@ -101,6 +102,22 @@ export const api = {
     apiFetch<ImpactResponse>(
       `/impact?duration_minutes=${durationMinutes}&electricity_rate_per_kwh=${rate}`,
     ),
+  proof: (carbonIntensity = 475) =>
+    apiFetch<ProofResponse>(
+      `/proof?carbon_intensity_g_per_kwh=${carbonIntensity}`,
+    ),
+  runProof: (input: { mode?: OperatingMode; carbonIntensity?: number }) =>
+    apiFetch<ProofResponse>("/proof/run", {
+      method: "POST",
+      body: JSON.stringify({
+        mode: input.mode,
+        carbon_intensity_g_per_kwh: input.carbonIntensity ?? 475,
+      }),
+    }),
+  resetProof: () =>
+    apiFetch<ProofResponse & { status: string; message: string }>("/proof/reset", {
+      method: "POST",
+    }),
   history: (limit = 100) => apiFetch<HistoryResponse>(`/history?limit=${limit}`),
   resetDemo: (clearApiAuditEvents = true) =>
     apiFetch<{ status: string; message: string }>("/demo/reset", {

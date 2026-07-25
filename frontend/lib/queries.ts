@@ -63,3 +63,32 @@ export function useResetDemo() {
     onSuccess: () => client.invalidateQueries(),
   });
 }
+
+
+export function useProof(carbonIntensity = 475) {
+  return useQuery({
+    queryKey: ["proof", carbonIntensity],
+    queryFn: () => api.proof(carbonIntensity),
+  });
+}
+
+export function useRunProof() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { mode?: OperatingMode; carbonIntensity?: number }) =>
+      api.runProof(input),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["proof"] });
+    },
+  });
+}
+
+export function useResetProof() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: api.resetProof,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["proof"] });
+    },
+  });
+}

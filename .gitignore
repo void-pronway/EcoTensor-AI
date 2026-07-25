@@ -16,3 +16,5 @@ __pycache__/
 
 # Runtime decision records
 data/decision_log.jsonl
+# Generated EcoScore proof logs
+backend/api/runtime/*.jsonl

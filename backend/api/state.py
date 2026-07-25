@@ -15,6 +15,11 @@ from backend.core.decision_log import log_decision
 from backend.core.decision_pipeline import apply_workload_assignment
 from backend.core.gpu_placement import select_best_gpu
 from backend.core.operating_modes import OperatingMode, get_mode_config
+from backend.core.proof_engine import (
+    DEFAULT_CARBON_INTENSITY_G_PER_KWH,
+    run_proof_simulation,
+    summarize_proof_records,
+)
 from backend.core.decision_engine import make_decision
 from backend.models.decision_output import DecisionOutput
 from backend.models.gpu_telemetry import GPUTelemetry
@@ -36,6 +41,7 @@ from backend.services.workload_service import (
 
 API_ROOT = Path(__file__).resolve().parent
 OPERATOR_EVENT_PATH = API_ROOT / "runtime" / "operator_events.jsonl"
+PROOF_LOG_PATH = API_ROOT / "runtime" / "proof_log.jsonl"
 
 
 def utc_now() -> str:
@@ -78,8 +84,11 @@ class EcoTensorAppState:
         self._recommendations: dict[str, dict[str, Any]] = {}
         self._telemetry_history: deque[dict[str, Any]] = deque(maxlen=120)
         self._operator_events: list[dict[str, Any]] = []
+        self._proof_records: list[dict[str, Any]] = []
+        self._proof_run_metadata: dict[str, Any] | None = None
         self._reset_in_memory_state()
         self._load_operator_events()
+        self._load_proof_records()
 
     @property
     def uptime_seconds(self) -> int:
@@ -129,6 +138,33 @@ class EcoTensorAppState:
         OPERATOR_EVENT_PATH.parent.mkdir(parents=True, exist_ok=True)
         with OPERATOR_EVENT_PATH.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(event, ensure_ascii=False) + "\n")
+
+    def _load_proof_records(self) -> None:
+        if not PROOF_LOG_PATH.exists():
+            return
+        try:
+            with PROOF_LOG_PATH.open("r", encoding="utf-8") as handle:
+                records = [
+                    json.loads(line)
+                    for line in handle
+                    if line.strip()
+                ]
+            self._proof_records = records
+            if records:
+                self._proof_run_metadata = {
+                    "run_id": records[0].get("run_id"),
+                    "created_at": records[0].get("created_at"),
+                    "mode": records[0].get("operating_mode", self._mode.value),
+                }
+        except (OSError, json.JSONDecodeError):
+            self._proof_records = []
+            self._proof_run_metadata = None
+
+    def _write_proof_records(self) -> None:
+        PROOF_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with PROOF_LOG_PATH.open("w", encoding="utf-8") as handle:
+            for record in self._proof_records:
+                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
 
     def _get_workload_unlocked(self, workload_id: str) -> dict[str, Any]:
         for workload in self._workloads:
@@ -380,6 +416,75 @@ class EcoTensorAppState:
             currency_symbol="৳",
         )
 
+    def run_proof(
+        self,
+        mode_name: str | None = None,
+        carbon_intensity_g_per_kwh: float = DEFAULT_CARBON_INTENSITY_G_PER_KWH,
+    ) -> dict[str, Any]:
+        with self._lock:
+            mode = self._parse_mode(mode_name)
+            workloads = [
+                Workload(**deepcopy(item))
+                for item in self._workloads
+            ]
+            gpus = [
+                GPUTelemetry(**deepcopy(item))
+                for item in self._telemetry
+            ]
+            result = run_proof_simulation(
+                workloads=workloads,
+                gpus=gpus,
+                mode=mode,
+                carbon_intensity_g_per_kwh=carbon_intensity_g_per_kwh,
+            )
+            self._proof_records = deepcopy(result["items"])
+            self._proof_run_metadata = {
+                "run_id": result["run_id"],
+                "created_at": result["created_at"],
+                "mode": result["mode"],
+            }
+            self._write_proof_records()
+            return result
+
+    def get_proof(
+        self,
+        carbon_intensity_g_per_kwh: float = DEFAULT_CARBON_INTENSITY_G_PER_KWH,
+    ) -> dict[str, Any]:
+        if carbon_intensity_g_per_kwh < 0:
+            raise ValueError("carbon_intensity_g_per_kwh cannot be negative.")
+        with self._lock:
+            metadata = self._proof_run_metadata or {
+                "run_id": None,
+                "created_at": None,
+                "mode": self._mode.value,
+            }
+            return {
+                **metadata,
+                "summary": summarize_proof_records(
+                    self._proof_records,
+                    carbon_intensity_g_per_kwh,
+                ),
+                "items": deepcopy(self._proof_records),
+            }
+
+    def reset_proof(self) -> dict[str, Any]:
+        with self._lock:
+            self._proof_records = []
+            self._proof_run_metadata = None
+            try:
+                PROOF_LOG_PATH.unlink(missing_ok=True)
+            except OSError:
+                pass
+            return {
+                "status": "reset",
+                "message": "EcoScore proof records were cleared.",
+                "summary": summarize_proof_records(
+                    [],
+                    DEFAULT_CARBON_INTENSITY_G_PER_KWH,
+                ),
+                "items": [],
+            }
+
     def get_history(self, limit: int = 100) -> dict[str, Any]:
         if limit < 1 or limit > 1000:
             raise ValueError("limit must be between 1 and 1000.")
@@ -411,8 +516,11 @@ class EcoTensorAppState:
             self._reset_in_memory_state()
             if clear_api_audit_events:
                 self._operator_events = []
+                self._proof_records = []
+                self._proof_run_metadata = None
                 try:
                     OPERATOR_EVENT_PATH.unlink(missing_ok=True)
+                    PROOF_LOG_PATH.unlink(missing_ok=True)
                 except OSError:
                     pass
             return {
